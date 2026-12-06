@@ -13,7 +13,9 @@
 // rust/cargo do sistema): com um deles instalado, o cartão mostra "Instalado".
 // `repo` marca pacote que só existe no repositório do fabricante (o .NET da
 // Microsoft, #291): o cartão adiciona o repositório, com a chave aprovada pelo
-// usuário, antes de instalar.
+// usuário, antes de instalar. `fingerprint` fixa a chave esperada: outra chave
+// é recusada antes de chegar ao usuário (a do .NET é a "Microsoft 2025",
+// que assina o repodata de opensuse/16/prod).
 // `command` é o comando que a ferramenta instala: se ele já existe (instalador
 // próprio na conta do usuário, como o do Claude Code), o cartão mostra
 // "Instalado" mesmo sem o pacote (backend/commands_present.rs).
@@ -37,8 +39,8 @@ export const DEVELOPER = [
       { name: "Java 25 (OpenJDK)", origin: "official", id: "java-25-openjdk-devel", text: N_("JDK mais recente com suporte longo (LTS)") },
       { name: "Ruby", origin: "official", id: "ruby-devel", text: N_("Ruby com os cabeçalhos para compilar gems") },
       { name: "PHP 8", origin: "official", id: "php8-cli", text: N_("PHP pela linha de comando") },
-      { name: ".NET 8 SDK", origin: "official", id: "dotnet-sdk-8.0", repo: { name: "microsoft-prod", url: "https://packages.microsoft.com/opensuse/16/prod/" }, text: N_("C# e .NET com suporte longo (LTS), do repositório da Microsoft") },
-      { name: ".NET 10 SDK", origin: "official", id: "dotnet-sdk-10.0", repo: { name: "microsoft-prod", url: "https://packages.microsoft.com/opensuse/16/prod/" }, text: N_("C# e .NET mais recente (LTS), do repositório da Microsoft") },
+      { name: ".NET 8 SDK", origin: "official", id: "dotnet-sdk-8.0", repo: { name: "microsoft-prod", url: "https://packages.microsoft.com/opensuse/16/prod/", fingerprint: "AA86F75E427A19DD33346403EE4D7792F748182B" }, text: N_("C# e .NET com suporte longo (LTS), do repositório da Microsoft") },
+      { name: ".NET 10 SDK", origin: "official", id: "dotnet-sdk-10.0", repo: { name: "microsoft-prod", url: "https://packages.microsoft.com/opensuse/16/prod/", fingerprint: "AA86F75E427A19DD33346403EE4D7792F748182B" }, text: N_("C# e .NET mais recente (LTS), do repositório da Microsoft") },
       { name: "Free Pascal", origin: "official", id: "fpc", text: N_("Compilador Pascal e Object Pascal") },
       { name: "Elixir", origin: "official", id: "elixir", text: N_("Linguagem funcional sobre a máquina do Erlang") },
       { name: "Erlang", origin: "official", id: "erlang", text: N_("Linguagem e plataforma OTP") },
