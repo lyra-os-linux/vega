@@ -1490,27 +1490,55 @@ export default {
         const added = await transact({ kind: "install", origin: "official", id: repoPackage }, t("Instalando {name}…", { name: repoPackage }), { reload: false });
         if (!added?.success) return;
       }
-      let started;
-      try {
-        started = await runSoftware({ kind: "trust-repo-key", repo: repoName, key_id: fingerprint }, t("Conferindo a chave do repositório…"));
-      } catch (error) {
-        return fail(error, t("Não foi possível concluir a operação"));
-      }
-      showTask(started.task);
-      const result = await started.done;
-      if (!result.success) {
-        const key = started.task.keyPending;
-        if (!key) return fail(result.message, t("Não foi possível concluir a operação"));
-        if (fingerprintOf(key.fingerprint) !== fingerprintOf(fingerprint)) {
-          return fail(t("A chave do repositório ({got}) não é a esperada ({want}). Nada foi instalado.", { got: key.fingerprint, want: fingerprint }), t("Chave inesperada"));
-        }
-        if (!(await approveKey(key))) return;
-      }
+      if (!(await confirmRepoKey(repoName, fingerprint))) return;
       const installed = await transact({ kind: "install", origin: app.origin, id: app.id }, t("{verb} {name}", { verb: t("Instalar"), name: app.name }), { reload: ask });
       return Boolean(installed?.success);
     }
 
-    /** Adiciona o repositório (aprovando a chave, se pedir); devolve se ficou pronto para uso. */
+    /**
+     * Resolve a chave proposta pelo vegad (RepoKeyPending) depois de uma
+     * operação de repositório que falhou: confere a impressão digital esperada
+     * (quando o cartão fixa uma) e deixa o usuário aprovar. Devolve se o
+     * repositório ficou confiável.
+     */
+    async function resolvePendingKey(key, fingerprint) {
+      if (fingerprint && fingerprintOf(key.fingerprint) !== fingerprintOf(fingerprint)) {
+        fail(t("A chave do repositório ({got}) não é a esperada ({want}). Nada foi instalado.", { got: key.fingerprint, want: fingerprint }), t("Chave inesperada"));
+        return false;
+      }
+      return approveKey(key);
+    }
+
+    /**
+     * Confere a chave de um repositório já cadastrado: TrustRepoKey atualiza o
+     * repositório e, se a chave ainda não for confiável, propõe a chave
+     * (RepoKeyPending) para o usuário aprovar. Devolve se ficou pronto.
+     */
+    async function confirmRepoKey(repo, fingerprint) {
+      let started;
+      try {
+        started = await runSoftware({ kind: "trust-repo-key", repo, key_id: fingerprint ?? "" }, t("Conferindo a chave do repositório…"));
+      } catch (error) {
+        fail(error, t("Não foi possível concluir a operação"));
+        return false;
+      }
+      showTask(started.task);
+      const result = await started.done;
+      if (result.success) return true;
+      const key = started.task.keyPending;
+      if (!key) {
+        fail(result.message, t("Não foi possível concluir a operação"));
+        return false;
+      }
+      return resolvePendingKey(key, fingerprint);
+    }
+
+    /**
+     * Adiciona o repositório (aprovando a chave, se pedir); devolve se ficou
+     * pronto para uso. Se a chave não for aprovada, o repositório que acabou
+     * de ser criado fica desativado: cadastrado e ativo sem chave confiável,
+     * ele só faria o zypper falhar.
+     */
     async function addRepo(name, url, fingerprint) {
       let started;
       let ready = false;
@@ -1523,28 +1551,37 @@ export default {
       showTask(started.task);
       const result = await started.done;
       const key = started.task.keyPending;
-      if (!result.success && key && fingerprint && fingerprintOf(key.fingerprint) !== fingerprintOf(fingerprint)) {
-        fail(t("A chave do repositório ({got}) não é a esperada ({want}). Nada foi instalado.", { got: key.fingerprint, want: fingerprint }), t("Chave inesperada"));
-      } else if (!result.success && key) {
-        toast(t("Repositório adicionado — assinatura pendente de aprovação"), { ic: "key" });
-        ready = await approveKey(key);
-      } else if (!result.success) {
-        fail(result.message, t("Não foi possível concluir a operação"));
-      } else {
+      if (result.success) {
         ready = true;
+      } else if (key) {
+        if (!fingerprint || fingerprintOf(key.fingerprint) === fingerprintOf(fingerprint)) {
+          toast(t("Repositório adicionado — assinatura pendente de aprovação"), { ic: "key" });
+        }
+        ready = await resolvePendingKey(key, fingerprint);
+        // O vegad reaproveita um repositório com a mesma URL sob outro nome
+        // (key.repo); esse já existia e não é desativado pelo Vega.
+        if (!ready && key.repo === name) await disableRepo(name);
+      } else {
+        fail(result.message, t("Não foi possível concluir a operação"));
       }
       refreshRepos();
       return ready;
     }
 
+    async function disableRepo(repo) {
+      try {
+        await call("software_set_repo_enabled", { repo, enabled: false });
+      } catch (error) {
+        console.warn("vega: desativar repositório sem chave aprovada", repo, error);
+      }
+    }
+
     /**
-     * Cartão com `repo` (pacote só no repositório do fabricante, como o .NET da
-     * Microsoft): adiciona o repositório se faltar (ou o reativa), com a chave
-     * aprovada pelo usuário, e então instala o pacote.
-     */
-    /**
-     * Garante o repositório `{ name, url }` no sistema e habilitado: adiciona
-     * com a aprovação da chave (addRepo) ou habilita o que estava desligado.
+     * Garante o repositório `{ name, url, fingerprint }` no sistema, ativo e
+     * com a chave de assinatura aprovada. Um repositório que já existe passa
+     * pela conferência da chave: ele pode ter ficado cadastrado sem chave
+     * aprovada numa tentativa anterior (.NET da Microsoft, 05/12/2026), e só
+     * existir e estar ativo não basta para o zypper usá-lo.
      */
     async function ensureRepo({ name, url, fingerprint }) {
       let current;
@@ -1556,14 +1593,19 @@ export default {
       }
       const existing = current.find((repo) => repo.name === name);
       if (!existing) return Boolean(await addRepo(name, url, fingerprint));
-      if (existing.enabled) return true;
-      try {
-        await call("software_set_repo_enabled", { repo: existing.name, enabled: true });
-        return true;
-      } catch (error) {
-        fail(error, t("Não foi possível concluir a operação"));
-        return false;
+      if (!existing.enabled) {
+        try {
+          await call("software_set_repo_enabled", { repo: existing.name, enabled: true });
+        } catch (error) {
+          fail(error, t("Não foi possível concluir a operação"));
+          return false;
+        }
       }
+      const ready = await confirmRepoKey(existing.name, fingerprint);
+      // Reativado agora e ainda sem chave aprovada: volta a ficar desativado.
+      if (!ready && !existing.enabled) await disableRepo(existing.name);
+      refreshRepos();
+      return ready;
     }
 
     async function installFromRepo(app) {

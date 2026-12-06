@@ -37,7 +37,7 @@ export const POPULAR = [
     apps: [
       { name: "Firefox", origin: "official", id: "MozillaFirefox", text: N_("Navegador da Mozilla; já vem no Lyra") },
       { name: "Google Chrome", origin: "flathub", id: "com.google.Chrome", text: N_("Navegador do Google") },
-      { name: "Microsoft Edge", origin: "official", id: "microsoft-edge-stable", repo: { name: "microsoft-edge", url: "https://packages.microsoft.com/yumrepos/edge" }, text: N_("Navegador da Microsoft, do repositório da Microsoft") },
+      { name: "Microsoft Edge", origin: "official", id: "microsoft-edge-stable", repo: { name: "microsoft-edge", url: "https://packages.microsoft.com/yumrepos/edge", fingerprint: "BC528686B50D79E339D3721CEB3E94ADBE1229CF" }, text: N_("Navegador da Microsoft, do repositório da Microsoft") },
       { name: "Brave", origin: "flathub", id: "com.brave.Browser", text: N_("Navegador com bloqueio de anúncios") },
       { name: "Opera", origin: "flathub", id: "com.opera.Opera", text: N_("Navegador com VPN e mensageiros na barra lateral") },
       { name: "Vivaldi", origin: "flathub", id: "com.vivaldi.Vivaldi", text: N_("Navegador personalizável") },
